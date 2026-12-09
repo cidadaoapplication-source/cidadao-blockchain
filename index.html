@@ -1,0 +1,230 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIDADÃO | Blockchain</title>
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #e8eef5;
+  color: #0b203c;
+}
+header {
+  background: #0b203c;
+  color: white;
+  padding: 24px;
+}
+main {
+  max-width: 850px;
+  margin: 30px auto;
+  padding: 24px;
+  background: white;
+  border-radius: 12px;
+}
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  margin: 10px 0;
+  border: 1px solid #b8c5d5;
+  border-radius: 6px;
+}
+button {
+  background: #1559b5;
+  color: white;
+  padding: 13px 20px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  margin: 8px 4px 8px 0;
+}
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+#status {
+  background: #eef3fa;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+footer {
+  text-align: center;
+  padding: 20px;
+  font-size: 12px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h2>CIDADÃO</h2>
+  Digital Justice Platform | ISCTE
+</header>
+
+<main>
+  <h2>Autorização de registo Blockchain</h2>
+  <p>Ethereum Sepolia — Rede experimental</p>
+
+  <button id="connect">Conectar MetaMask</button>
+
+  <p id="account">Carteira não conectada.</p>
+
+  <label>Hash SHA-256 do documento judicial</label>
+  <input id="hash" maxlength="66"
+    placeholder="Introduza o hash SHA-256">
+
+  <p>Será registado apenas o hash do documento,
+  sem transferência de valor. A rede poderá cobrar
+  uma taxa em SepoliaETH de teste.</p>
+
+  <button id="send" disabled>
+    Autorizar registo Blockchain
+  </button>
+
+  <p id="status">Aguardando conexão.</p>
+
+  <label>Identificador da transação</label>
+  <input id="tx" readonly>
+
+  <button id="copy" disabled>
+    Copiar identificador
+  </button>
+
+  <p>
+    <a id="explorer" target="_blank"
+       rel="noopener noreferrer" hidden>
+      Consultar transação no Blockchain Explorer
+    </a>
+  </p>
+</main>
+
+<footer>
+  CIDADÃO | ISCTE | Investigação académica
+</footer>
+
+<script>
+const el = id => document.getElementById(id);
+const wallet =
+  '0x6990856a55d00b06C08F9c9D73aD7b6ecfc18366';
+
+let account = '';
+let provider;
+
+function status(message) {
+  el('status').textContent = message;
+}
+
+el('connect').onclick = async () => {
+  el('connect').disabled = true;
+  el('send').disabled = true;
+
+  try {
+    provider = window.ethereum;
+
+    if (!provider || !provider.isMetaMask) {
+      throw new Error('MetaMask não encontrada.');
+    }
+
+    const accounts = await provider.request({
+      method: 'eth_requestAccounts'
+    });
+
+    if (!accounts[0] ||
+        accounts[0].toLowerCase() !== wallet.toLowerCase()) {
+      throw new Error('Selecione a Conta 1 do CIDADÃO.');
+    }
+
+    await provider.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: '0xaa36a7' }]
+    });
+
+    account = accounts[0];
+
+    el('account').textContent = account;
+    el('send').disabled = Boolean(el('tx').value);
+
+    status('Carteira conectada à rede Sepolia.');
+
+  } catch (error) {
+    status(error.message);
+  } finally {
+    el('connect').disabled = false;
+  }
+};
+
+el('send').onclick = async () => {
+  const hash = el('hash').value.trim()
+    .replace(/^0x/i, '');
+
+  if (!/^[a-fA-F0-9]{64}$/.test(hash)) {
+    status('Hash SHA-256 inválido.');
+    return;
+  }
+
+  el('send').disabled = true;
+  el('connect').disabled = true;
+
+  try {
+    const chain = await provider.request({
+      method: 'eth_chainId'
+    });
+
+    if (chain !== '0xaa36a7') {
+      throw new Error('Selecione a rede Sepolia.');
+    }
+
+    const accounts = await provider.request({
+      method: 'eth_accounts'
+    });
+
+    if (!accounts[0] ||
+        accounts[0].toLowerCase() !== wallet.toLowerCase()) {
+      throw new Error('Carteira incorreta.');
+    }
+
+    status('Aguardando autorização na MetaMask...');
+
+    const tx = await provider.request({
+      method: 'eth_sendTransaction',
+      params: [{
+        from: accounts[0],
+        to: accounts[0],
+        value: '0x0',
+        data: '0x' + hash
+      }]
+    });
+
+    el('tx').value = tx;
+    el('copy').disabled = false;
+
+    el('explorer').href =
+      'https://sepolia.etherscan.io/tx/' + tx;
+
+    el('explorer').hidden = false;
+
+    status('Transação enviada. Aguarda confirmação na rede.');
+
+  } catch (error) {
+    status(error.message);
+  } finally {
+    el('connect').disabled = false;
+    el('send').disabled = Boolean(el('tx').value);
+  }
+};
+
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el('tx').value);
+    status('Identificador copiado. Aguarda verificação no CIDADÃO.');
+  } catch (error) {
+    status('Copie manualmente o identificador.');
+  }
+};
+</script>
+
+</body>
+</html>
